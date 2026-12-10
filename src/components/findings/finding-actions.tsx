@@ -83,7 +83,7 @@ export function WorkflowPanel({ findingId, status, ticketRef }: { findingId: str
   const push = (sys: "JIRA" | "GITHUB") =>
     start(async () => {
       const r = await pushTicket(findingId, sys);
-      setFlash(`Created ${r.ticketRef}`);
+      setFlash(r.ok ? `Created ${r.ticketRef}` : r.error);
       setTimeout(() => setFlash(null), 2500);
       router.refresh();
     });

@@ -99,6 +99,10 @@ export function NewFindingDialog({
           .join(","),
         source,
       });
+      if (!res.ok) {
+        setWarning(res.error);
+        return;
+      }
       onOpenChange(false);
       setForm(EMPTY);
       setRaw("");

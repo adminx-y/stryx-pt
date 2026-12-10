@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
 import { scoreVector } from "../src/lib/cvss";
+import { DEFAULT_DEMO_PASSWORD, DEMO_ACCOUNTS } from "../src/lib/demo-accounts";
 
 const prisma = new PrismaClient();
 
@@ -36,6 +38,8 @@ type SeedFinding = {
 };
 
 async function main() {
+  await prisma.membership.deleteMany();
+  await prisma.user.deleteMany();
   await prisma.comment.deleteMany();
   await prisma.retestLog.deleteMany();
   await prisma.finding.deleteMany();
@@ -47,6 +51,16 @@ async function main() {
   const org = await prisma.organization.create({
     data: { name: "RiyadhPay Fintech", slug: "riyadhpay", industry: "Payments / Fintech (SAMA-licensed PSP)", region: "Riyadh, KSA", tier: "Enterprise", createdAt: d("2025-06-01") },
   });
+
+  // Demo users. Seeded history keeps author names; actorId links them to real accounts.
+  const password = process.env.SEED_DEMO_PASSWORD || DEFAULT_DEMO_PASSWORD;
+  const passwordHash = await bcrypt.hash(password, 12);
+  const userIdByName: Record<string, string> = {};
+  for (const a of DEMO_ACCOUNTS) {
+    const u = await prisma.user.create({ data: { email: a.email, name: a.name, title: a.title, passwordHash } });
+    userIdByName[a.name] = u.id;
+  }
+  const idOf = (name: string) => userIdByName[name] ?? null;
 
   const assetDefs = [
     { key: "api", name: "Core Payment API", type: "API", identifier: "https://api.riyadhpay.sa/v2", environment: "PRODUCTION", criticality: "CRITICAL", owner: "Payments Platform", tags: "pci-scope,customer-data,rest" },
@@ -624,11 +638,11 @@ strict-transport-security: max-age=86400`,
     });
     for (const t of f.timeline) {
       await prisma.retestLog.create({
-        data: { findingId: created.id, action: t.action, fromStatus: t.from, toStatus: t.to, actor: t.actor, actorRole: t.role, note: t.note ?? "", createdAt: d(t.at) },
+        data: { findingId: created.id, action: t.action, fromStatus: t.from, toStatus: t.to, actor: t.actor, actorId: idOf(t.actor), actorRole: t.role, note: t.note ?? "", createdAt: d(t.at) },
       });
     }
     for (const c of f.comments ?? []) {
-      await prisma.comment.create({ data: { findingId: created.id, author: c.author, role: c.role, body: c.body, createdAt: d(c.at) } });
+      await prisma.comment.create({ data: { findingId: created.id, author: c.author, authorId: idOf(c.author), role: c.role, body: c.body, createdAt: d(c.at) } });
     }
   }
 
@@ -653,10 +667,18 @@ strict-transport-security: max-age=86400`,
       cvssVector: v, cvssScore: s.score, cwe: "CWE-548", owasp: "A05:2021 Security Misconfiguration", complianceControls: "NCA ECC 2-15-3",
       executiveSummary: "Exported shipment CSVs are browsable without authentication.", description: "Apache autoindex enabled on /exports.", businessImpact: "Leak of customer addresses.",
       poc: "GET /exports/ HTTP/1.1\nHost: fleet.tabuklogistics.sa\n\nHTTP/1.1 200 OK\n<title>Index of /exports</title>", remediation: "Options -Indexes", reportedBy: PT2,
-      retestLogs: { create: [{ action: "CREATED", toStatus: "OPEN", actor: PT2, actorRole: "PENTESTER" }] },
+      retestLogs: { create: [{ action: "CREATED", toStatus: "OPEN", actor: PT2, actorId: idOf(PT2), actorRole: "PENTESTER" }] },
     },
   });
 
+  const orgIdBySlug: Record<string, string> = { riyadhpay: org.id, "tabuk-logistics": org2.id };
+  for (const a of DEMO_ACCOUNTS) {
+    for (const m of a.memberships) {
+      await prisma.membership.create({ data: { userId: userIdByName[a.name], organizationId: orgIdBySlug[m.org], role: m.role } });
+    }
+  }
+
+  console.log(`Seeded ${DEMO_ACCOUNTS.length} demo users (password from SEED_DEMO_PASSWORD).`);
   console.log("Seeded: RiyadhPay Fintech (6 assets, 2 engagements, 12 findings) + Tabuk Logistics demo tenant.");
 }
 

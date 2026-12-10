@@ -1,4 +1,4 @@
-// Shared domain vocabulary. Stored as strings in SQLite; map 1:1 to Postgres enums later.
+// Shared domain vocabulary. Stored as strings in Postgres; can map 1:1 to native enums later.
 
 export const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"] as const;
 export type Severity = (typeof SEVERITIES)[number];
@@ -86,10 +86,6 @@ export const ENGAGEMENT_STATUS_LABEL: Record<string, string> = {
 
 export type Role = "PENTESTER" | "CLIENT";
 export const ROLE_LABEL: Record<Role, string> = { PENTESTER: "Pentester / Red Team", CLIENT: "Client / CISO" };
-export const DEMO_USERS: Record<Role, { name: string; title: string; initials: string }> = {
-  PENTESTER: { name: "Faisal Al-Harbi", title: "Lead Offensive Security Engineer", initials: "FH" },
-  CLIENT: { name: "Noura Al-Qahtani", title: "CISO, RiyadhPay", initials: "NQ" },
-};
 
 export function severityFromScore(score: number): Severity {
   if (score >= 9) return "CRITICAL";
