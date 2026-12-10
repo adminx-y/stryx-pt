@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { getCurrentOrg } from "@/lib/session";
 import { ReportView } from "@/components/report/report-view";
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const e = await prisma.engagement.findUnique({
-    where: { id },
+  const org = await getCurrentOrg();
+  const e = await prisma.engagement.findFirst({
+    where: { id, organizationId: org.id },
     include: {
       organization: true,
       assets: { include: { asset: true } },

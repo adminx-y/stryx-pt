@@ -1,16 +1,49 @@
-// Stryx PT data model.
-// SQLite for instant local testing. To move to PostgreSQL multi-tenancy, change the
-// provider to "postgresql", point DATABASE_URL at Postgres and (optionally) convert the
-// documented string unions below into native enums. Every tenant-owned row carries
-// organizationId so row-level security can be layered on.
+// Stryx PT data model (PostgreSQL).
+// Every tenant-owned row carries organizationId. Users reach an organization only through
+// a Membership, and the app scopes every query to the signed-in user's active membership
+// (see src/lib/session.ts). The documented string unions below can become native enums later.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  /// Direct (non-pooled) connection used by `prisma migrate`. Same as DATABASE_URL locally;
+  /// on Neon, DATABASE_URL is the pooled "-pooler" host and DIRECT_URL the direct host.
+  directUrl = env("DIRECT_URL")
+}
+
+/// What a member may do inside one organization (workspace).
+enum MembershipRole {
+  /// Stryx offensive-security staff assigned to the client: validates, scores, retests.
+  PENTESTER
+  /// Client-side security lead / CISO: remediates, requests retests, accepts risk.
+  CLIENT
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  title        String       @default("")
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+}
+
+model Membership {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           MembershipRole
+  createdAt      DateTime       @default(now())
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
 }
 
 model Organization {
@@ -24,6 +57,7 @@ model Organization {
   assets      Asset[]
   engagements Engagement[]
   findings    Finding[]
+  memberships Membership[]
 }
 
 model Asset {
@@ -130,6 +164,8 @@ model RetestLog {
   fromStatus String?
   toStatus   String?
   actor      String
+  /// User who performed the action (null for SYSTEM actions and seeded history).
+  actorId    String?
   /// PENTESTER | CLIENT | SYSTEM
   actorRole  String
   note       String   @default("")
@@ -143,6 +179,8 @@ model Comment {
   findingId String
   finding   Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
   author    String
+  /// User who wrote the comment (null for seeded history).
+  authorId  String?
   /// PENTESTER | CLIENT
   role      String
   body      String

@@ -198,6 +198,10 @@ export function ImportHub({ engagements, assets, queue }: { engagements: (Opt & 
                             scanner,
                             picked.map((i) => items[i])
                           );
+                          if (!r.ok) {
+                            setResult(r.error);
+                            return;
+                          }
                           setResult(`${r.created.length} draft findings sent to the Triage Queue (${r.created.join(", ")}).`);
                           setItems([]);
                           setPicked([]);

@@ -4,20 +4,21 @@ import { ThemeProvider } from "next-themes";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import type { Role } from "@/lib/domain";
 
-type RoleCtx = { role: Role; setRole: (r: Role) => void };
-const RoleContext = React.createContext<RoleCtx>({ role: "PENTESTER", setRole: () => {} });
-export const useRole = () => React.useContext(RoleContext);
+export type CurrentUser = { name: string; title: string; initials: string; email: string };
+type SessionCtx = { role: Role; user: CurrentUser | null };
+const SessionContext = React.createContext<SessionCtx>({ role: "CLIENT", user: null });
 
-export function Providers({ children, initialRole }: { children: React.ReactNode; initialRole: Role }) {
-  const [role, setRoleState] = React.useState<Role>(initialRole);
-  const setRole = React.useCallback((r: Role) => {
-    document.cookie = `stryx_role=${r}; path=/; max-age=31536000; samesite=lax`;
-    setRoleState(r);
-  }, []);
+/**
+ * The signed-in user's role in the active workspace, for showing and hiding controls.
+ * It is display-only: the server re-checks the role on every action.
+ */
+export const useRole = () => React.useContext(SessionContext);
+
+export function Providers({ children, role, user }: { children: React.ReactNode; role: Role; user: CurrentUser | null }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
       <Tooltip.Provider delayDuration={200}>
-        <RoleContext.Provider value={{ role, setRole }}>{children}</RoleContext.Provider>
+        <SessionContext.Provider value={{ role, user }}>{children}</SessionContext.Provider>
       </Tooltip.Provider>
     </ThemeProvider>
   );

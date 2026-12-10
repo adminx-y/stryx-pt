@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FileText, ListChecks } from "lucide-react";
 import { prisma } from "@/lib/db";
+import { getCurrentOrg } from "@/lib/session";
 import { getActivity } from "@/lib/queries";
 import { SeverityBadge, StatusBadge, EnvBadge } from "@/components/badges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,8 +24,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default async function FindingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const f = await prisma.finding.findUnique({
-    where: { id },
+  const org = await getCurrentOrg();
+  // Scoped to the active workspace: a finding from another tenant is a plain 404.
+  const f = await prisma.finding.findFirst({
+    where: { id, organizationId: org.id },
     include: { asset: true, engagement: true, comments: { orderBy: { createdAt: "asc" } } },
   });
   if (!f) notFound();

@@ -4,8 +4,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { TopNav } from "@/components/shell/top-nav";
-import { prisma } from "@/lib/db";
-import { getCurrentOrg, getRole } from "@/lib/session";
+import { getOptionalContext } from "@/lib/session";
 
 export const metadata: Metadata = {
   title: "Stryx PT · Offensive Security Management",
@@ -15,17 +14,19 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [role, org, orgs] = await Promise.all([
-    getRole(),
-    getCurrentOrg(),
-    prisma.organization.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, slug: true, industry: true } }),
-  ]);
+  const ctx = await getOptionalContext();
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen">
-        <Providers initialRole={role}>
-          <TopNav orgs={orgs} currentOrg={{ id: org.id, name: org.name, slug: org.slug, industry: org.industry }} />
-          <main className="mx-auto max-w-[1440px] px-4 py-6 lg:px-6">{children}</main>
+        <Providers role={ctx?.role ?? "CLIENT"} user={ctx ? { name: ctx.user.name, title: ctx.user.title, initials: ctx.user.initials, email: ctx.user.email } : null}>
+          {ctx ? (
+            <>
+              <TopNav workspaces={ctx.workspaces} currentOrg={{ id: ctx.org.id, name: ctx.org.name, slug: ctx.org.slug, industry: ctx.org.industry }} />
+              <main className="mx-auto max-w-[1440px] px-4 py-6 lg:px-6">{children}</main>
+            </>
+          ) : (
+            <main>{children}</main>
+          )}
         </Providers>
       </body>
     </html>

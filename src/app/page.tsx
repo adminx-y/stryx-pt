@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Activity, AlertOctagon, ArrowRight, ClipboardCheck, RotateCcw, Timer, Crosshair } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { getCurrentOrg, getRole } from "@/lib/session";
+import { getContext } from "@/lib/session";
 import { computeMetrics } from "@/lib/metrics";
 import { getActivity } from "@/lib/queries";
 import { PageHeader } from "@/components/page-header";
@@ -11,11 +11,11 @@ import { SeverityDistributionChart, TopCategoriesChart } from "@/components/dash
 import { ActivityFeed } from "@/components/activity-feed";
 import { SeverityBadge, StatusBadge } from "@/components/badges";
 import { Button } from "@/components/ui/button";
-import { COMPLIANCE_LABEL, DEMO_USERS, ENGAGEMENT_STATUS_LABEL, OPEN_STATUSES } from "@/lib/domain";
+import { COMPLIANCE_LABEL, ENGAGEMENT_STATUS_LABEL, OPEN_STATUSES } from "@/lib/domain";
 import { formatDate, splitList } from "@/lib/utils";
 
 export default async function DashboardPage() {
-  const [org, role] = await Promise.all([getCurrentOrg(), getRole()]);
+  const { org, role, user } = await getContext();
   const [findings, engagements, activity] = await Promise.all([
     prisma.finding.findMany({ where: { organizationId: org.id }, include: { asset: { select: { name: true } } }, orderBy: { cvssScore: "desc" } }),
     prisma.engagement.findMany({ where: { organizationId: org.id }, include: { findings: { select: { status: true, severity: true } }, _count: { select: { assets: true } } }, orderBy: { startDate: "desc" } }),
@@ -24,7 +24,7 @@ export default async function DashboardPage() {
   const m = computeMetrics(findings);
   const active = engagements.filter((e) => ["SCHEDULED", "IN_PROGRESS", "REPORTING"].includes(e.status));
   const priority = findings.filter((f) => (OPEN_STATUSES as string[]).includes(f.status) && ["CRITICAL", "HIGH"].includes(f.severity)).slice(0, 5);
-  const firstName = DEMO_USERS[role].name.split(" ")[0];
+  const firstName = user.name.split(" ")[0];
   const hour = (new Date().getUTCHours() + 3) % 24; // Asia/Riyadh
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 

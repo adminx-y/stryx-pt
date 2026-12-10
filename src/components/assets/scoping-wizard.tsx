@@ -72,6 +72,10 @@ export function ScopingWizard({ assets, open, onOpenChange, preselected = [] }: 
         endDate: form.endDate,
         contactName: form.contactName,
       });
+      if (!res.ok) {
+        window.console.error(res.error);
+        return;
+      }
       setDone(res.code);
       router.refresh();
     });

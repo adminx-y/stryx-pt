@@ -1,0 +1,20 @@
+# Local PostgreSQL for development: `docker compose up -d`
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stryx
+      POSTGRES_PASSWORD: stryx
+      POSTGRES_DB: stryx
+    ports:
+      - "5432:5432"
+    volumes:
+      - stryx-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stryx -d stryx"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  stryx-pg:
