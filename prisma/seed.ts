@@ -38,6 +38,12 @@ type SeedFinding = {
 };
 
 async function main() {
+  // `--on-build` (the vercel-build script): seed only when STRYX_SEED_ON_BUILD="true" and the
+  // database has no users yet, so a demo deploy seeds itself once and later deploys keep its data.
+  if (process.argv.includes("--on-build")) {
+    if (process.env.STRYX_SEED_ON_BUILD !== "true") return console.log("STRYX_SEED_ON_BUILD is not set; skipping seed.");
+    if ((await prisma.user.count()) > 0) return console.log("Database already seeded; skipping.");
+  }
   await prisma.membership.deleteMany();
   await prisma.user.deleteMany();
   await prisma.comment.deleteMany();

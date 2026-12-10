@@ -37,7 +37,7 @@ All seeded users share the password in `SEED_DEMO_PASSWORD` (default `stryx-demo
 
 1. Create a Postgres database (Neon: use the pooled connection string as `DATABASE_URL` and the direct one as `DIRECT_URL`).
 2. Set `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET` and, for a demo, `STRYX_SHOW_DEMO_ACCOUNTS` and `SEED_DEMO_PASSWORD` in the host's environment.
-3. Run `npm run setup` once against that database (migrations + seed), then deploy. Use `npm run db:deploy` for later migrations.
+3. On Vercel the `vercel-build` script runs `prisma migrate deploy` before `next build`. For a demo, also set `STRYX_SEED_ON_BUILD="true"` and the first build seeds the empty database (later builds leave data alone). Elsewhere, run `npm run setup` once against the database.
 
 ## What's inside
 
