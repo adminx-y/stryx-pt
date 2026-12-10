@@ -1,0 +1,152 @@
+// Stryx PT data model.
+// SQLite for instant local testing. To move to PostgreSQL multi-tenancy, change the
+// provider to "postgresql", point DATABASE_URL at Postgres and (optionally) convert the
+// documented string unions below into native enums. Every tenant-owned row carries
+// organizationId so row-level security can be layered on.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  industry    String
+  region      String       @default("Riyadh, KSA")
+  tier        String       @default("Growth")
+  createdAt   DateTime     @default(now())
+  assets      Asset[]
+  engagements Engagement[]
+  findings    Finding[]
+}
+
+model Asset {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  /// WEB_APP | API | EXTERNAL_IP | CLOUD_ACCOUNT | MOBILE_APP | AI_LLM
+  type           String
+  identifier     String
+  /// PRODUCTION | STAGING
+  environment    String
+  /// CRITICAL | HIGH | MEDIUM | LOW
+  criticality    String
+  owner          String
+  tags           String            @default("")
+  createdAt      DateTime          @default(now())
+  findings       Finding[]
+  engagements    EngagementAsset[]
+
+  @@index([organizationId])
+}
+
+model Engagement {
+  id                String            @id @default(cuid())
+  organizationId    String
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code              String            @unique
+  name              String
+  /// SCOPING | SCHEDULED | IN_PROGRESS | REPORTING | COMPLETED
+  status            String
+  /// BLACK_BOX | GREY_BOX | WHITE_BOX
+  testingApproach   String
+  /// comma separated: OWASP_ASVS, OWASP_API, NETWORK, CLOUD, MOBILE, LLM
+  methodologies     String
+  /// comma separated: NCA_ECC, SAMA_CSF, ISO_27001, PCI_DSS
+  complianceTargets String
+  rulesOfEngagement String
+  startDate         DateTime
+  endDate           DateTime
+  leadTester        String
+  createdAt         DateTime          @default(now())
+  assets            EngagementAsset[]
+  findings          Finding[]
+
+  @@index([organizationId])
+}
+
+model EngagementAsset {
+  engagementId String
+  assetId      String
+  engagement   Engagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  asset        Asset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([engagementId, assetId])
+}
+
+model Finding {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  engagementId       String
+  engagement         Engagement   @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  assetId            String
+  asset              Asset        @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  ref                String       @unique
+  title              String
+  /// CRITICAL | HIGH | MEDIUM | LOW | INFO
+  severity           String
+  /// TRIAGE | OPEN | IN_REMEDIATION | READY_FOR_RETEST | VERIFIED_FIXED | RISK_ACCEPTED
+  status             String
+  cvssVector         String
+  cvssScore          Float
+  cwe                String
+  owasp              String
+  /// comma separated control ids, e.g. "NCA ECC 2-6-1,SAMA CSF 3.3.7"
+  complianceControls String       @default("")
+  executiveSummary   String
+  description        String
+  businessImpact     String
+  poc                String
+  remediation        String
+  devNotes           String       @default("")
+  ticketRef          String?
+  /// MANUAL | AI_DRAFT | BURP | NUCLEI | NMAP | ZAP
+  source             String       @default("MANUAL")
+  reportedBy         String       @default("")
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  fixedAt            DateTime?
+  retestLogs         RetestLog[]
+  comments           Comment[]
+
+  @@index([organizationId, status])
+  @@index([engagementId])
+}
+
+model RetestLog {
+  id         String   @id @default(cuid())
+  findingId  String
+  finding    Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  /// CREATED | VALIDATED | STATUS_CHANGE | RETEST_REQUESTED | RETEST_PASSED | RETEST_FAILED | TICKET_PUSHED | RISK_ACCEPTED | CVSS_UPDATED
+  action     String
+  fromStatus String?
+  toStatus   String?
+  actor      String
+  /// PENTESTER | CLIENT | SYSTEM
+  actorRole  String
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([findingId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  findingId String
+  finding   Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  author    String
+  /// PENTESTER | CLIENT
+  role      String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([findingId])
+}
