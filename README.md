@@ -39,6 +39,16 @@ All seeded users share the password in `SEED_DEMO_PASSWORD` (default `stryx-demo
 2. Set `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET` and, for a demo, `STRYX_SHOW_DEMO_ACCOUNTS` and `SEED_DEMO_PASSWORD` in the host's environment.
 3. On Vercel the `vercel-build` script runs `prisma migrate deploy` before `next build`. For a demo, also set `STRYX_SEED_ON_BUILD="true"` and the first build seeds the empty database (later builds leave data alone). Elsewhere, run `npm run setup` once against the database.
 
+### Keeping the free Render demo awake
+
+Render's free plan sleeps the demo after 15 minutes without traffic, and the first visit after that waits about a minute. Three things in this repo soften that:
+
+- `GET /api/health` answers without touching the database or the session, so pings are cheap.
+- `.github/workflows/keep-warm.yml` pings it every 10 minutes from 06:00 to 20:00 UTC. Run it by hand from the Actions tab a couple of minutes before a demo. It only runs from `main`.
+- `wake/index.html` is a small page, published to GitHub Pages by `.github/workflows/wake-page.yml`, that wakes the server, shows progress and then opens the app. Share its link instead of the Render URL. Turn on Pages once under Settings > Pages > Source: GitHub Actions.
+
+Limits: the 750 free instance hours a month are shared by every free service in the Render workspace, so keeping this one awake around the clock would starve the others. GitHub's scheduler is best effort and can run late, and it turns schedules off after 60 days with no repository activity. Only a paid instance never sleeps.
+
 ## What's inside
 
 | Module | Route | Highlights |
