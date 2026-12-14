@@ -1,0 +1,75 @@
+name: Hold demo awake (one-off window)
+
+# One-off keep-alive for a fixed window. Unlike keep-warm.yml (scheduled, main only), this runs
+# on push to this branch, so it works before PR 1 is merged. It first checks the demo end to end
+# (health, login page, a real sign-in with a seeded account), then pings /api/health every
+# 5 minutes until HOLD_UNTIL. GitHub caps one job at 6 hours, so the wait is split into three
+# chained jobs. To hold a new window, change HOLD_UNTIL and push, or re-run from the Actions tab.
+
+on:
+  push:
+    branches: [claude/project-thread-952sod]
+    paths: [".github/workflows/demo-hold-awake.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: demo-hold-awake
+  cancel-in-progress: true
+
+env:
+  DEMO_URL: https://stryx-pt-demo.onrender.com
+  HOLD_UNTIL: "2026-12-14T19:45:00Z"
+  DEMO_EMAIL: noura@riyadhpay.example
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake and check health
+        run: |
+          curl --fail -sS --max-time 120 --retry 5 --retry-delay 10 --retry-all-errors "$DEMO_URL/api/health"; echo
+      - name: Login page loads
+        run: |
+          code=$(curl -sS -o /tmp/login.html -w '%{http_code}' --max-time 60 "$DEMO_URL/login")
+          echo "GET /login -> $code"; test "$code" = 200
+          grep -o '[a-z]*@[a-z]*\.example' /tmp/login.html | sort -u || echo "(demo account list not rendered)"
+      - name: Sign in with a seeded account
+        run: |
+          jar=/tmp/cj
+          csrf=$(curl -sS -c $jar -b $jar --max-time 60 "$DEMO_URL/api/auth/csrf" | jq -r .csrfToken)
+          curl -sS -c $jar -b $jar -o /dev/null -w 'POST credentials -> %{http_code}\n' --max-time 60 \
+            --data-urlencode "csrfToken=$csrf" --data-urlencode "email=$DEMO_EMAIL" \
+            --data-urlencode "password=stryx-demo-2026" --data-urlencode "callbackUrl=$DEMO_URL/" \
+            "$DEMO_URL/api/auth/callback/credentials"
+          session=$(curl -sS -c $jar -b $jar --max-time 60 "$DEMO_URL/api/auth/session")
+          echo "session user: $(echo "$session" | jq -c '.user | {email, name}')"
+          echo "$session" | jq -e '.user.email' >/dev/null
+          code=$(curl -sS -c $jar -b $jar -o /tmp/findings.html -w '%{http_code}' --max-time 60 "$DEMO_URL/findings")
+          echo "GET /findings (signed in) -> $code, $(wc -c </tmp/findings.html) bytes"; test "$code" = 200
+
+  hold-1: &hold
+    needs: check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Ping every 5 minutes
+        run: |
+          end=$(date -d "$HOLD_UNTIL" +%s)
+          stop=$(( $(date +%s) + 345*60 ))   # leave this job before the 6 h cap
+          [ "$stop" -gt "$end" ] && stop=$end
+          while [ "$(date +%s)" -lt "$stop" ]; do
+            out=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' --max-time 120 \
+              --retry 3 --retry-delay 10 --retry-all-errors "$DEMO_URL/api/health" 2>&1) || true
+            echo "$(date -u +%H:%M:%SZ) $out"
+            sleep 300
+          done
+  hold-2:
+    <<: *hold
+    needs: hold-1
+  hold-3:
+    <<: *hold
+    needs: hold-2
