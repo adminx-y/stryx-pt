@@ -50,7 +50,7 @@ jobs:
           code=$(curl -sS -c $jar -b $jar -o /tmp/findings.html -w '%{http_code}' --max-time 60 "$DEMO_URL/findings")
           echo "GET /findings (signed in) -> $code, $(wc -c </tmp/findings.html) bytes"; test "$code" = 200
 
-  hold-1: &hold
+  hold-1:
     needs: check
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -68,8 +68,36 @@ jobs:
             sleep 300
           done
   hold-2:
-    <<: *hold
     needs: hold-1
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Ping every 5 minutes
+        run: |
+          end=$(date -d "$HOLD_UNTIL" +%s)
+          stop=$(( $(date +%s) + 345*60 ))   # leave this job before the 6 h cap
+          [ "$stop" -gt "$end" ] && stop=$end
+          while [ "$(date +%s)" -lt "$stop" ]; do
+            out=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' --max-time 120 \
+              --retry 3 --retry-delay 10 --retry-all-errors "$DEMO_URL/api/health" 2>&1) || true
+            echo "$(date -u +%H:%M:%SZ) $out"
+            sleep 300
+          done
   hold-3:
-    <<: *hold
     needs: hold-2
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Ping every 5 minutes
+        run: |
+          end=$(date -d "$HOLD_UNTIL" +%s)
+          stop=$(( $(date +%s) + 345*60 ))   # leave this job before the 6 h cap
+          [ "$stop" -gt "$end" ] && stop=$end
+          while [ "$(date +%s)" -lt "$stop" ]; do
+            out=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' --max-time 120 \
+              --retry 3 --retry-delay 10 --retry-all-errors "$DEMO_URL/api/health" 2>&1) || true
+            echo "$(date -u +%H:%M:%SZ) $out"
+            sleep 300
+          done
